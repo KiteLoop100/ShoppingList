@@ -1,8 +1,8 @@
 node_modules/
 .next/
 .next-local/
-.env
-.env.local
+.env*
+!.env.example
 .mcp.json
 *.tsbuildinfo
 
@@ -28,7 +28,6 @@ flyers/**/.processed.json
 .vercel
 
 # Sentry
-.env.sentry-build-plugin
 .sentryclirc
 
 certificates
@@ -39,7 +38,7 @@ certs/
 # Supabase CLI local state
 supabase/.temp/
 
-# Playwright output and the per-run anonymous test session
+# Playwright output and the per-run registered test session
 tests/e2e/.auth/
 test-results/
 playwright-report/
@@ -51,3 +50,6 @@ public/sw.js
 public/sw.js.map
 public/workbox-*.js
 public/workbox-*.js.map
+
+# Local data backups (contain personal data, never commit)
+backups/

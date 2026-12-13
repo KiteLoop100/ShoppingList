@@ -36,7 +36,7 @@
 | Technology | Role | Rationale |
 |------------|------|-----------|
 | **Supabase** | Backend-as-a-Service | PostgreSQL + Auth + Realtime + REST API + Storage. Free start |
-| **Supabase Auth** | Authentication | Anonymous auth (for anonymous-first model) + email/password (later) |
+| **Supabase Auth** | Authentication | Accounts-only email/password (admin-created users; no anonymous / open sign-up) |
 | **Supabase Storage** | File storage | Product photos, thumbnails, flyer pages |
 | **Vercel Serverless Functions** | Server logic | Photo processing, Claude API calls |
 | **Gemini AI** (`@google/genai`) | AI/Vision | Product photo analysis, receipt scanning, flyer processing, category assignment |
@@ -53,7 +53,7 @@
 
 | Technology | Role | Status |
 |------------|------|--------|
-| **Supabase Auth** | Email/password + anonymous auth | Active (Block 0) |
+| **Supabase Auth** | Email/password (accounts-only) | Active (Block 0) |
 | **Supabase Realtime** | Live sync for multi-device shopping list | Active (with Account feature) |
 | **Sentry** | Error tracking and monitoring | Active (Block 4) — config files present (`sentry.client.config.ts`, `sentry.server.config.ts`, `sentry.edge.config.ts`) |
 | **@upstash/ratelimit** | API rate limiting | Active (Block 3) |
@@ -253,10 +253,10 @@ Note: List operations (add/remove/check-off items), store queries, and aisle ord
 
 ### 6.3 Authentication
 
-**Implemented (Block 0):** Supabase Auth with anonymous-first + email/password registration.
+**Implemented (Block 0, updated accounts-only):** Supabase Auth with admin-created email/password accounts only.
 - `AuthProvider` in `src/lib/auth/auth-context.tsx` wraps the entire app
-- `signInAnonymously()` on first app start → immediate usage without sign-up wall
-- Optional email/password registration for multi-device sync via `linkEmail()` (anonymous → registered upgrade)
+- No anonymous sign-in; unauthenticated visitors are redirected to `/login`
+- Enforcement: middleware + client `AuthRedirect` + `requireAuth` (rejects `is_anonymous`) + RLS restrictive `deny_anonymous_users`
 - `getCurrentUserId()` returns `auth.uid()` — replaces old `getDeviceUserId()`
 - `getDeviceUserId()` in `src/lib/list/device-id.ts` is **deprecated** (kept for data migration only)
 - Shopping list data (lists, items, trips) now lives in **Supabase** (not IndexedDB)
@@ -265,7 +265,7 @@ Note: List operations (add/remove/check-off items), store queries, and aisle ord
 - One-time data migration in `src/lib/auth/auth-helpers.ts`: IndexedDB → Supabase + old device-ID reassignment
 - Login page: `src/app/[locale]/login/page.tsx`
 - Full specification: **[FEATURES-ACCOUNT.md](FEATURES-ACCOUNT.md)**
-- Security items: All resolved — see `archive/SECURITY-BACKLOG.md`
+- Security backlog: see `BACKLOG.md` (BL-75+) and `FEATURES-ACCOUNT.md` for the accounts-only model. Historical items: `archive/SECURITY-BACKLOG.md`
 
 ---
 
@@ -309,7 +309,7 @@ Note: List operations (add/remove/check-off items), store queries, and aisle ord
     /products              ← Normalization, dedup, demand groups
     /api/photo-processing  ← Gemini Vision pipeline
     /product-photo-studio  ← Background removal, thumbnails
-    /auth                  ← Auth context, anonymous-first
+    /auth                  ← Auth context, accounts-only gate
     /receipts              ← Receipt parsing, merge
     /flyers                ← Flyer service
     /competitor-products   ← Competitor product handling

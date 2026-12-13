@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { createE2eUser, signInViaLoginForm } from "./e2e-user";
 
 export const ONBOARDING_COMPLETE_KEY = "onboarding-complete";
 
@@ -10,7 +11,7 @@ const STUB_DEMAND_GROUP = { demand_group_code: "AK", demand_group_name: "Aktions
 
 /**
  * Marks onboarding as done before any script runs, so the onboarding overlay
- * does not cover the list for a fresh anonymous session.
+ * does not cover the list for a fresh session.
  */
 export async function skipOnboarding(page: Page): Promise<void> {
   await page.addInitScript(
@@ -21,26 +22,25 @@ export async function skipOnboarding(page: Page): Promise<void> {
 
 /**
  * Opens the German home screen and waits until the list has finished its initial load.
- * Fails fast with a readable message when Supabase refuses the anonymous sign-in
- * (per-IP hourly rate limit) — otherwise every later assertion times out cryptically.
+ * Expects an already-authenticated storageState (global setup), or call
+ * {@link openAppAsNewUser} for a fresh account.
  */
 export async function openApp(page: Page): Promise<void> {
   await skipOnboarding(page);
-  const authFailure = new Promise<never>((_, reject) => {
-    page.on("console", (msg) => {
-      if (msg.type() === "error" && msg.text().includes("Anonymous sign-in failed")) {
-        reject(
-          new Error(
-            `${msg.text()} — Supabase limits anonymous sign-ins per IP and hour. ` +
-              "Wait a while or raise 'Rate limit for anonymous users' in the Supabase Auth settings.",
-          ),
-        );
-      }
-    });
-  });
-  authFailure.catch(() => undefined); // never unhandled once the race below has settled
   await page.goto("/de");
-  await Promise.race([waitForListReady(page), authFailure]);
+  await waitForListReady(page);
+}
+
+/**
+ * Creates a throwaway registered user, signs in via the login form, and opens the app.
+ * Returns the user id for cleanup.
+ */
+export async function openAppAsNewUser(page: Page): Promise<string> {
+  await skipOnboarding(page);
+  const credentials = await createE2eUser("e2e-extra");
+  await signInViaLoginForm(page, credentials);
+  await waitForListReady(page);
+  return credentials.userId;
 }
 
 /** The list is ready when either the empty hint or at least one row is rendered. */

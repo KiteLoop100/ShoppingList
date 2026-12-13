@@ -32,7 +32,7 @@ export function SettingsClient() {
   const locale = useLocale() as Locale;
   const router = useRouter();
   const pathname = usePathname();
-  const { user, isAnonymous, signOut, loading: authLoading } = useAuth();
+  const { user, signOut, loading: authLoading } = useAuth();
   const { setCountry } = useCurrentCountry();
 
   const [stores, setStores] = useState<LocalStore[]>([]);
@@ -297,17 +297,7 @@ export function SettingsClient() {
           </label>
           {authLoading ? (
             <p className="text-sm text-aldi-muted">{tCommon("loading")}</p>
-          ) : !user || isAnonymous ? (
-            <div>
-              <p className="mb-3 text-sm text-aldi-text">{tAuth("anonymousHint")}</p>
-              <Link
-                href="/login"
-                className="min-h-touch flex w-full items-center justify-center rounded-xl bg-aldi-blue px-4 py-3 text-[15px] font-semibold text-white transition-colors hover:bg-aldi-blue/90"
-              >
-                {tAuth("createOrLogin")}
-              </Link>
-            </div>
-          ) : (
+          ) : user ? (
             <div>
               <p className="mb-3 text-sm text-aldi-text">
                 {tAuth("loggedInAs", { email: user.email ?? "–" })}
@@ -323,6 +313,8 @@ export function SettingsClient() {
                 {tAuth("signOut")}
               </button>
             </div>
+          ) : (
+            <p className="text-sm text-aldi-muted">{tAuth("inviteOnlyHint")}</p>
           )}
         </div>
 

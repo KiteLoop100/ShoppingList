@@ -6,6 +6,7 @@ import { CurrentCountryProvider } from "@/lib/current-country-context";
 import { ProductsProvider } from "@/lib/products-context";
 import { CompetitorProductsProvider } from "@/lib/competitor-products/competitor-products-context";
 import { AuthProvider } from "@/lib/auth/auth-context";
+import { AuthRedirect } from "@/components/auth/auth-redirect";
 import { AppShell } from "@/components/layout/app-shell";
 
 export function generateStaticParams() {
@@ -27,6 +28,7 @@ export default async function LocaleLayout({
   return (
     <NextIntlClientProvider locale={locale} messages={messages}>
       <AuthProvider>
+        <AuthRedirect />
         <CurrentCountryProvider>
           <ProductsProvider>
             <CompetitorProductsProvider>

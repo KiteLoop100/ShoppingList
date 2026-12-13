@@ -13,7 +13,7 @@ export const BASE_URL = "https://localhost:3000";
 
 export default defineConfig({
   testDir: "tests/e2e",
-  // One anonymous Supabase session per run (rate-limited per IP); tests isolate via DB resets.
+  // One registered @e2e.invalid Supabase session per run; tests isolate via DB resets.
   globalSetup: "./tests/e2e/global-setup.ts",
   globalTeardown: "./tests/e2e/global-teardown.ts",
   timeout: 90_000,

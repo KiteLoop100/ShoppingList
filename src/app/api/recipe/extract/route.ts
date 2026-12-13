@@ -50,7 +50,7 @@ function userFacingError(msg: string): string {
   if (msg.startsWith("Unsafe URL") || msg.startsWith("Too many redirects")) {
     return "Diese URL kann nicht abgerufen werden (nur öffentliche https-Adressen).";
   }
-  return msg;
+  return "Internal error";
 }
 
 function httpStatusForError(msg: string): number {

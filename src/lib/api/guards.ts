@@ -79,8 +79,8 @@ export function requireSupabaseAdmin(): SupabaseClient | NextResponse {
 }
 
 /**
- * Verify that the request carries a valid Supabase auth session
- * (anonymous or registered). Returns the authenticated User on success,
+ * Verify that the request carries a valid registered Supabase auth session.
+ * Anonymous sessions are rejected. Returns the authenticated User on success,
  * or a 401/500 NextResponse on failure.
  */
 export async function requireAuth(
@@ -98,6 +98,9 @@ export async function requireAuth(
     error,
   } = await supabase.auth.getUser();
   if (error || !user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (user.is_anonymous === true) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   return { user };

@@ -152,7 +152,7 @@ export async function POST(request: Request) {
       .from("photo_uploads")
       .update({ status: "error", error_message: msg, processed_at: now })
       .eq("upload_id", upload_id);
-    return NextResponse.json({ error: msg }, { status: 422 });
+    return NextResponse.json({ error: "Internal error" }, { status: 422 });
   }
   log.debug(
     "[process-photo] Fetched, isPdf:",

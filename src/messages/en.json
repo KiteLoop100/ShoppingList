@@ -659,20 +659,12 @@
     "email": "Email",
     "password": "Password",
     "signIn": "Sign in",
-    "createAccount": "Create account",
-    "createOrLogin": "Sign in or create account",
-    "continueWithout": "Continue without account",
-    "or": "or",
-    "forgotPassword": "Forgot password?",
-    "resetEmailSent": "Password reset email sent.",
-    "enterEmailFirst": "Please enter an email address first.",
     "signOut": "Sign out",
     "accountSection": "Account",
     "loggedInAs": "Signed in as: {email}",
-    "anonymousHint": "You are using the app without an account. Create an account to use your data across multiple devices.",
+    "inviteOnlyHint": "Accounts are created by the administrator.",
     "signingOut": "Signing out…",
-    "privacyNotice": "By using this app you accept our <privacyLink>Privacy Policy</privacyLink>.",
-    "backToShoppingList": "To shopping list"
+    "privacyNotice": "By using this app you accept our <privacyLink>Privacy Policy</privacyLink>."
   },
   "onboarding": {
     "skip": "Skip",
