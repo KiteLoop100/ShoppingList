@@ -78,7 +78,7 @@ export function rateLimiterUnavailableResponse(): NextResponse | null {
 
 /**
  * Fail closed when rate limiting is unavailable (production), then require a
- * valid Supabase session (anonymous or registered).
+ * valid registered Supabase session (`requireAuth` rejects anonymous).
  */
 export async function requireAiUser(
   request: Request,

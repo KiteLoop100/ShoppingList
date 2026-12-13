@@ -3,7 +3,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { requireAuth, requireSupabaseAdmin } from "@/lib/api/guards";
+import { isAdminRequest, requireAuth, requireSupabaseAdmin } from "@/lib/api/guards";
 import { validateBody } from "@/lib/api/validate-request";
 import { applyThumbnailOverwritesSchema } from "@/lib/api/schemas";
 import { generalRateLimit, checkRateLimit, getIdentifier } from "@/lib/api/rate-limit";
@@ -23,13 +23,21 @@ export async function POST(request: Request) {
   const supabase = requireSupabaseAdmin();
   if (supabase instanceof NextResponse) return supabase;
 
-  const { data: row } = await supabase
+  const admin = isAdminRequest(request);
+  let fetchQuery = supabase
     .from("photo_uploads")
-    .select("pending_thumbnail_overwrites")
-    .eq("upload_id", upload_id)
-    .single();
+    .select("pending_thumbnail_overwrites, user_id")
+    .eq("upload_id", upload_id);
+  if (!admin) {
+    fetchQuery = fetchQuery.eq("user_id", auth.user.id);
+  }
+  const { data: row } = await fetchQuery.single();
 
-  const pending = (row?.pending_thumbnail_overwrites ?? null) as
+  if (!row) {
+    return NextResponse.json({ error: "Upload not found" }, { status: 404 });
+  }
+
+  const pending = (row.pending_thumbnail_overwrites ?? null) as
     | Array<{ product_id: string; thumbnail_url: string }>
     | null;
 
@@ -42,10 +50,14 @@ export async function POST(request: Request) {
     }
   }
 
-  await supabase
+  let clearQuery = supabase
     .from("photo_uploads")
     .update({ pending_thumbnail_overwrites: null })
     .eq("upload_id", upload_id);
+  if (!admin) {
+    clearQuery = clearQuery.eq("user_id", auth.user.id);
+  }
+  await clearQuery;
 
   return NextResponse.json({ ok: true });
 }

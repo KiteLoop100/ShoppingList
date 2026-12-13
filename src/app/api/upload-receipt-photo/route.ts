@@ -4,6 +4,7 @@ import { requireAuth } from "@/lib/api/guards";
 import { createSupabaseServerFromRequest } from "@/lib/supabase/server";
 import { generalRateLimit, checkRateLimit } from "@/lib/api/rate-limit";
 import { log } from "@/lib/utils/logger";
+import { serverError } from "@/lib/api/server-error";
 
 
 const uploadReceiptPhotoSchema = z.object({
@@ -56,11 +57,7 @@ export async function POST(request: Request) {
       .upload(path, buffer, { contentType: "image/jpeg", upsert: true });
 
     if (uploadErr) {
-      log.error("[upload-receipt-photo] Storage upload error:", uploadErr);
-      return NextResponse.json(
-        { error: `Upload failed: ${uploadErr.message}` },
-        { status: 500 }
-      );
+      return serverError("upload-receipt-photo", uploadErr);
     }
 
     const { data: signedData, error: signErr } = await supabase.storage
@@ -77,10 +74,6 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ url: signedData.signedUrl, path });
   } catch (err) {
-    log.error("[upload-receipt-photo] Upload error:", err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Upload failed" },
-      { status: 500 }
-    );
+    return serverError("upload-receipt-photo", err);
   }
 }

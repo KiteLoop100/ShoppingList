@@ -3,8 +3,9 @@ import dotenv from "dotenv";
 
 dotenv.config({ path: ".env.local" });
 
-/** Only anonymous users created within this window may be deleted by the teardown. */
+/** Only @e2e.invalid users created within this window may be deleted by the teardown. */
 const MAX_TEST_USER_AGE_MS = 6 * 60 * 60 * 1000;
+const E2E_EMAIL_DOMAIN = "e2e.invalid";
 
 /** Shopping-list data of a user. Order matters: checkoff_sequences → trips; list_items cascade from shopping_lists. */
 const LIST_TABLES = ["checkoff_sequences", "shopping_trips", "shopping_lists"] as const;
@@ -45,8 +46,8 @@ export async function clearUserListData(userId: string): Promise<void> {
 }
 
 /**
- * Deletes everything the given anonymous test user created, then the auth user itself.
- * Refuses to touch anything that is not a recently created anonymous user.
+ * Deletes everything the given e2e test user created, then the auth user itself.
+ * Refuses to touch anything that is not a recently created @e2e.invalid user.
  */
 export async function cleanupTestUser(userId: string): Promise<CleanupResult> {
   const admin = createAdminClient();
@@ -59,8 +60,9 @@ export async function cleanupTestUser(userId: string): Promise<CleanupResult> {
     return { status: "skipped", reason: `user lookup failed: ${error?.message ?? "not found"}` };
   }
   const user = data.user;
-  if (!user.is_anonymous) {
-    return { status: "skipped", reason: "refusing to delete a non-anonymous user" };
+  const email = user.email ?? "";
+  if (!email.endsWith(`@${E2E_EMAIL_DOMAIN}`)) {
+    return { status: "skipped", reason: `refusing to delete user with email "${email}"` };
   }
   const ageMs = Date.now() - new Date(user.created_at).getTime();
   if (!(ageMs >= 0 && ageMs < MAX_TEST_USER_AGE_MS)) {

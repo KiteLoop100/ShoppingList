@@ -659,20 +659,12 @@
     "email": "E-Mail",
     "password": "Passwort",
     "signIn": "Anmelden",
-    "createAccount": "Konto erstellen",
-    "createOrLogin": "Anmelden oder Konto erstellen",
-    "continueWithout": "Ohne Konto fortfahren",
-    "or": "oder",
-    "forgotPassword": "Passwort vergessen?",
-    "resetEmailSent": "E-Mail zum Zurücksetzen wurde gesendet.",
-    "enterEmailFirst": "Bitte zuerst eine E-Mail-Adresse eingeben.",
     "signOut": "Abmelden",
     "accountSection": "Konto",
     "loggedInAs": "Angemeldet als: {email}",
-    "anonymousHint": "Du nutzt die App ohne Konto. Erstelle ein Konto, um deine Daten auf mehreren Geräten zu nutzen.",
+    "inviteOnlyHint": "Konten werden vom Administrator angelegt.",
     "signingOut": "Abmelden…",
-    "privacyNotice": "Mit der Nutzung akzeptierst du unsere <privacyLink>Datenschutzerklärung</privacyLink>.",
-    "backToShoppingList": "Zur Einkaufsliste"
+    "privacyNotice": "Mit der Nutzung akzeptierst du unsere <privacyLink>Datenschutzerklärung</privacyLink>."
   },
   "onboarding": {
     "skip": "Überspringen",

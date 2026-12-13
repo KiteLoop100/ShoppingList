@@ -8,6 +8,7 @@ vi.mock("@/lib/api/rate-limit", () => ({
 }));
 
 vi.mock("@/lib/api/guards", () => ({
+  requireAuth: vi.fn(),
   requireSupabaseAdmin: vi.fn(),
 }));
 
@@ -16,7 +17,7 @@ vi.mock("@/lib/utils/logger", () => ({
 }));
 
 import { GET } from "../route";
-import { requireSupabaseAdmin } from "@/lib/api/guards";
+import { requireAuth, requireSupabaseAdmin } from "@/lib/api/guards";
 import { checkRateLimit } from "@/lib/api/rate-limit";
 
 function makeRequest(params: Record<string, string> = {}): Request {
@@ -43,9 +44,20 @@ describe("GET /api/products/search", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(checkRateLimit).mockResolvedValue(null);
+    vi.mocked(requireAuth).mockResolvedValue({
+      user: { id: "u1", email: "a@b.c", is_anonymous: false },
+    } as never);
 
     const sb = fakeSupabase();
     vi.mocked(requireSupabaseAdmin).mockReturnValue(sb as never);
+  });
+
+  it("returns 401 when requireAuth rejects", async () => {
+    vi.mocked(requireAuth).mockResolvedValue(
+      NextResponse.json({ error: "Unauthorized" }, { status: 401 }),
+    );
+    const res = await GET(makeRequest({ q: "Milch" }));
+    expect(res.status).toBe(401);
   });
 
   it("returns 400 when query parameter q is missing", async () => {

@@ -12,6 +12,7 @@ import { log } from "@/lib/utils/logger";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { validateExternalUrl } from "@/lib/api/validate-url";
+import { safeFetch } from "@/lib/api/safe-fetch";
 import { validateBody } from "@/lib/api/validate-request";
 import { createManualSchema } from "@/lib/api/schemas";
 import { generalRateLimit, checkRateLimit, getIdentifier } from "@/lib/api/rate-limit";
@@ -19,9 +20,11 @@ import { normalizeName } from "@/lib/products/normalize";
 import { findExistingProduct } from "@/lib/products/find-existing";
 import { upsertProduct } from "@/lib/products/upsert-product";
 import { getDefaultDemandGroupCode } from "@/lib/products/default-category";
+import { serverError } from "@/lib/api/server-error";
 
 const THUMB_SIZE = 150;
 const JPEG_QUALITY = 85;
+const MAX_THUMB_BYTES = 10 * 1024 * 1024;
 
 async function insertProductPhoto(
   supabase: SupabaseClient,
@@ -66,9 +69,17 @@ async function processThumbnail(
   if (thumbnailBase64) {
     rawBuf = Buffer.from(thumbnailBase64, "base64");
   } else if (thumbnailUrl) {
-    const imgRes = await fetch(thumbnailUrl);
+    const imgRes = await safeFetch(thumbnailUrl);
     if (!imgRes.ok) throw new Error(`Fetch: ${imgRes.status}`);
-    rawBuf = Buffer.from(await imgRes.arrayBuffer());
+    const contentLength = imgRes.headers.get("content-length");
+    if (contentLength && Number(contentLength) > MAX_THUMB_BYTES) {
+      throw new Error(`Thumbnail too large (${contentLength} bytes)`);
+    }
+    const ab = await imgRes.arrayBuffer();
+    if (ab.byteLength > MAX_THUMB_BYTES) {
+      throw new Error(`Thumbnail too large (${ab.byteLength} bytes)`);
+    }
+    rawBuf = Buffer.from(ab);
   } else {
     return null;
   }
@@ -232,7 +243,7 @@ export async function POST(request: Request) {
       .update(updates)
       .eq("product_id", productId);
     if (updErr) {
-      return NextResponse.json({ error: updErr.message }, { status: 500 });
+      return serverError("create-manual", updErr);
     }
   } else if (!productId) {
     let finalThumbnailUrl: string | null = null;
@@ -298,7 +309,8 @@ export async function POST(request: Request) {
     await supabase
       .from("photo_uploads")
       .update({ product_id: productId })
-      .in("upload_id", dataUploadIds);
+      .in("upload_id", dataUploadIds)
+      .eq("user_id", userId);
   }
 
   if (productId && userId && extraPhotoUrls.length > 0) {

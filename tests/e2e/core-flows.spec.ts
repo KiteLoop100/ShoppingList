@@ -1,6 +1,7 @@
 import { test, expect } from "./fixtures";
 import {
   openApp,
+  openAppAsNewUser,
   skipOnboarding,
   waitForListReady,
   addFirstSearchResult,
@@ -16,7 +17,7 @@ import { getSessionUserId, getStorageStateUserId } from "./helpers/test-user";
 import { cleanupTestUser } from "./helpers/supabase-admin";
 
 /**
- * Core shopping-list flows. All tests share the run's anonymous session
+ * Core shopping-list flows. All tests share the run's registered session
  * (global-setup → storageState) in a fresh browser context each; the fixture
  * wipes the user's list data before every test so each one starts empty.
  *
@@ -180,21 +181,19 @@ test.describe("Core shopping list flows", () => {
   });
 
   /**
-   * Isolation: a different anonymous user (fresh context without the stored
-   * session → exactly one extra sign-in) must never receive another user's
+   * Isolation: a different registered user must never receive another user's
    * items, neither via query (RLS) nor via Realtime (RLS applies to the
    * subscription as well).
    */
-  test("h) a change is NOT visible to a different anonymous user", async ({ page, browser, contextOptions }) => {
+  test("h) a change is NOT visible to a different registered user", async ({ page, browser, contextOptions }) => {
     await openApp(page);
 
     const otherUser = await browser.newContext({ ...contextOptions, storageState: undefined });
     let otherUserId: string | null = null;
     try {
       const pageB = await otherUser.newPage();
-      await openApp(pageB);
-      otherUserId = await getSessionUserId(otherUser);
-      expect(otherUserId, "second anonymous session must exist").toBeTruthy();
+      otherUserId = await openAppAsNewUser(pageB);
+      expect(otherUserId, "second registered session must exist").toBeTruthy();
       expect(otherUserId).not.toBe(getStorageStateUserId(AUTH_FILE));
       await waitForDeviceSettled(pageB);
       await expect(pageB.getByTestId("list-empty")).toBeVisible();

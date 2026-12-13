@@ -21,12 +21,8 @@ interface AuthContextValue {
   user: User | null;
   session: Session | null;
   loading: boolean;
-  isAnonymous: boolean;
-  signUp: (email: string, password: string) => Promise<{ error: string | null }>;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
-  linkEmail: (email: string, password: string) => Promise<{ error: string | null }>;
-  resetPassword: (email: string) => Promise<{ error: string | null }>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -37,6 +33,19 @@ export function getCurrentUserId(): string {
   if (cachedUserId) return cachedUserId;
   if (typeof window === "undefined") return "anonymous";
   return cachedUserId ?? "anonymous";
+}
+
+function applySession(session: Session | null): {
+  session: Session | null;
+  user: User | null;
+} {
+  const user = session?.user ?? null;
+  if (user && looksLikeRegisteredAccountUser(user)) {
+    cachedUserId = user.id;
+    return { session, user };
+  }
+  cachedUserId = null;
+  return { session: null, user: null };
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -55,47 +64,71 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    supabase.auth.getSession().then(async ({ data: { session: existing } }) => {
-      if (existing?.user) {
-        setSession(existing);
-        setUser(existing.user);
-        cachedUserId = existing.user.id;
-        migrateLocalDataToSupabase(existing.user.id).catch(() => {});
-        setLoading(false);
-      } else {
-        const { data, error } = await supabase.auth.signInAnonymously();
-        if (data?.session?.user) {
-          setSession(data.session);
-          setUser(data.session.user);
-          cachedUserId = data.session.user.id;
-          migrateLocalDataToSupabase(data.session.user.id).catch(() => {});
-        }
-        if (error) {
-          log.error("[Auth] Anonymous sign-in failed:", error.message);
-        }
-        setLoading(false);
+    const clearStaleAnonymous = async (existing: Session) => {
+      if (looksLikeRegisteredAccountUser(existing.user)) return existing;
+      log.warn("[Auth] Clearing stale anonymous session");
+      try {
+        await supabase.auth.signOut({ scope: "local" });
+      } catch (e) {
+        log.error("[Auth] local signOut of anonymous session failed:", e);
       }
-    }).catch((err) => {
-      log.error("[Auth] getSession failed:", err);
-      setLoading(false);
+      return null;
+    };
+
+    supabase.auth
+      .getSession()
+      .then(async ({ data: { session: existing } }) => {
+        let next = existing;
+        if (next?.user) {
+          next = await clearStaleAnonymous(next);
+        }
+        const applied = applySession(next);
+        setSession(applied.session);
+        setUser(applied.user);
+        if (applied.user) {
+          migrateLocalDataToSupabase(applied.user.id).catch((e) => {
+            log.warn("[Auth] migrateLocalDataToSupabase failed:", e);
+          });
+        }
+        setLoading(false);
+      })
+      .catch((err) => {
+        log.error("[Auth] getSession failed:", err);
+        setLoading(false);
+      });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      if (newSession?.user && !looksLikeRegisteredAccountUser(newSession.user)) {
+        void supabase.auth.signOut({ scope: "local" }).catch((e) => {
+          log.error("[Auth] local signOut on auth change failed:", e);
+        });
+        setSession(null);
+        setUser(null);
+        cachedUserId = null;
+        return;
+      }
+      const applied = applySession(newSession);
+      setSession(applied.session);
+      setUser(applied.user);
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (_event, newSession) => {
-        setSession(newSession);
-        setUser(newSession?.user ?? null);
-        cachedUserId = newSession?.user?.id ?? null;
-      }
-    );
-
     const syncSessionFromClient = () => {
-      supabase.auth.getSession().then(({ data: { session: s } }) => {
-        setSession(s);
-        setUser(s?.user ?? null);
-        cachedUserId = s?.user?.id ?? null;
-      }).catch((err) => {
-        log.error("[Auth] getSession (sync) failed:", err);
-      });
+      supabase.auth
+        .getSession()
+        .then(async ({ data: { session: s } }) => {
+          let next = s;
+          if (next?.user && !looksLikeRegisteredAccountUser(next.user)) {
+            next = await clearStaleAnonymous(next);
+          }
+          const applied = applySession(next);
+          setSession(applied.session);
+          setUser(applied.user);
+        })
+        .catch((err) => {
+          log.error("[Auth] getSession (sync) failed:", err);
+        });
     };
 
     const onPageShow = (e: PageTransitionEvent) => {
@@ -107,13 +140,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       subscription.unsubscribe();
       window.removeEventListener("pageshow", onPageShow);
     };
-  }, []);
-
-  const signUp = useCallback(async (email: string, password: string) => {
-    const supabase = createClientIfConfigured();
-    if (!supabase) return { error: "Supabase not configured" };
-    const { error } = await supabase.auth.signUp({ email, password });
-    return { error: error?.message ?? null };
   }, []);
 
   const signIn = useCallback(async (email: string, password: string) => {
@@ -132,76 +158,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       log.error("[Auth] signOut failed:", e);
     }
-    const { data: { session: afterSignOut } } = await supabase.auth.getSession();
-    if (!afterSignOut) {
-      setSession(null);
-      setUser(null);
-      cachedUserId = null;
-      const { data, error } = await supabase.auth.signInAnonymously();
-      if (data?.session?.user) {
-        setSession(data.session);
-        setUser(data.session.user);
-        cachedUserId = data.session.user.id;
-      }
-      if (error) {
-        log.error("[Auth] Anonymous sign-in after signOut failed:", error.message);
-      }
-      return;
-    }
-    const u = afterSignOut.user;
-    if (!looksLikeRegisteredAccountUser(u)) {
-      setSession(afterSignOut);
-      setUser(u);
-      cachedUserId = u.id;
-      return;
-    }
-    log.warn("[Auth] Registered session still present after signOut; clearing client state");
     setSession(null);
     setUser(null);
     cachedUserId = null;
-    try {
-      await supabase.auth.signOut();
-    } catch (e) {
-      log.error("[Auth] second signOut failed:", e);
-    }
-    const { data: anon } = await supabase.auth.signInAnonymously();
-    if (anon.session?.user) {
-      setSession(anon.session);
-      setUser(anon.session.user);
-      cachedUserId = anon.session.user.id;
-    }
   }, []);
 
-  const linkEmail = useCallback(async (email: string, password: string) => {
-    const supabase = createClientIfConfigured();
-    if (!supabase) return { error: "Supabase not configured" };
-
-    const { error } = await supabase.auth.updateUser({
-      email,
-      password,
-    });
-    return { error: error?.message ?? null };
-  }, []);
-
-  const resetPassword = useCallback(async (email: string) => {
-    const supabase = createClientIfConfigured();
-    if (!supabase) return { error: "Supabase not configured" };
-    const { error } = await supabase.auth.resetPasswordForEmail(email);
-    return { error: error?.message ?? null };
-  }, []);
-
-  const isAnonymous = user?.is_anonymous === true;
-
-  const value = useMemo(() => ({
-    user, session, loading, isAnonymous,
-    signUp, signIn, signOut, linkEmail, resetPassword,
-  }), [user, session, loading, isAnonymous, signUp, signIn, signOut, linkEmail, resetPassword]);
-
-  return (
-    <AuthContext.Provider value={value}>
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo(
+    () => ({
+      user,
+      session,
+      loading,
+      signIn,
+      signOut,
+    }),
+    [user, session, loading, signIn, signOut],
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthContextValue {

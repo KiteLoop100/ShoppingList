@@ -32,7 +32,7 @@ export default function MainScreenPage() {
   const [lastCheckedCount, setLastCheckedCount] = useState(0);
   const [showFeedbackPrompt, setShowFeedbackPrompt] = useState(false);
   const searchParams = useSearchParams();
-  const { user, isAnonymous } = useAuth();
+  const { user } = useAuth();
 
 
   useEffect(() => {
@@ -42,10 +42,11 @@ export default function MainScreenPage() {
       return;
     }
     const done = localStorage.getItem(ONBOARDING_COMPLETE_KEY);
-    if (!done && (!user || isAnonymous)) {
+    // First-time registered users: show onboarding once until marked complete.
+    if (!done && user) {
       setShowOnboarding(true);
     }
-  }, [searchParams, user, isAnonymous]);
+  }, [searchParams, user]);
 
   const handleOnboardingComplete = useCallback(() => {
     setShowOnboarding(false);

@@ -4,11 +4,11 @@
  */
 
 import { NextResponse } from "next/server";
-import { requireSupabaseAdmin } from "@/lib/api/guards";
+import { requireAuth, requireSupabaseAdmin } from "@/lib/api/guards";
 import { validateSearchParams } from "@/lib/api/validate-request";
 import { productSearchSchema } from "@/lib/api/schemas";
 import { generalRateLimit, checkRateLimit, getIdentifier } from "@/lib/api/rate-limit";
-import { log } from "@/lib/utils/logger";
+import { serverError } from "@/lib/api/server-error";
 
 /** Escape for use in .or() ilike pattern; Komma entfernen damit .or() nicht zerbricht. */
 function safePattern(s: string): string {
@@ -25,6 +25,9 @@ export async function GET(request: Request) {
   const validated = validateSearchParams(searchParams, productSearchSchema);
   if (validated instanceof NextResponse) return validated;
   const { q, country, limit } = validated;
+
+  const auth = await requireAuth(request);
+  if (auth instanceof NextResponse) return auth;
 
   const identifier = getIdentifier(request);
   const rateLimited = await checkRateLimit(generalRateLimit, identifier);
@@ -56,8 +59,7 @@ export async function GET(request: Request) {
   const { data, error } = await query;
 
   if (error) {
-    log.error("[products/search]", error.message);
-    return NextResponse.json({ error: error.message }, { status: 502 });
+    return serverError("products/search", error, 502);
   }
 
   const rows = (data ?? []).slice(0, limit);

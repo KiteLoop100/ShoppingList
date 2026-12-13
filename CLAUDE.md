@@ -41,10 +41,10 @@ npm run set-store-layout-munich-richard-strauss         # Set aisle layout for M
 ### Technology Stack
 
 - **Next.js 14** (App Router), **React 18**, **TypeScript 5.6**, **Tailwind CSS**
-- **Supabase** — PostgreSQL, Auth (anonymous-first + email/password), Storage, Realtime. `postgres_changes` subscriptions exist in code for `list_items` (`use-list-data.ts`), `photo_uploads` (`capture-status-feed.tsx`) and `user_settings` (`settings-client.tsx`), but the live `supabase_realtime` publication contains only `inventory_items`, `photo_uploads`, `user_settings` (verified 2026-10-24). **The `list_items` subscription is rejected by the server** ("Unable to subscribe to changes…"), so there is no live multi-device list sync; a second device only picks up changes on reload or when `use-list-fetch.ts` refetches after the product catalog finishes loading. Everything else polls.
+- **Supabase** — PostgreSQL, Auth (accounts-only email/password; admin-created users; no anonymous / open sign-up), Storage, Realtime. `postgres_changes` subscriptions exist in code for `list_items` (`use-list-data.ts`), `photo_uploads` (`capture-status-feed.tsx`) and `user_settings` (`settings-client.tsx`), but the live `supabase_realtime` publication contains only `inventory_items`, `photo_uploads`, `user_settings` (verified 2026-10-24). **The `list_items` subscription is rejected by the server** ("Unable to subscribe to changes…"), so there is no live multi-device list sync; a second device only picks up changes on reload or when `use-list-fetch.ts` refetches after the product catalog finishes loading. Everything else polls.
 - **Dexie.js** — IndexedDB for offline-first caching
 - **next-intl** — i18n (German `de` default, English `en`)
-- **Vitest** + **Playwright** — unit/integration and E2E tests (`playwright.config.ts`, specs in `tests/e2e/`, phone viewport, `npm run test:e2e` starts or reuses the HTTPS dev server; global setup signs in one anonymous user per run, global teardown deletes exactly that user id via `SUPABASE_SERVICE_ROLE_KEY`)
+- **Vitest** + **Playwright** — unit/integration and E2E tests (`playwright.config.ts`, specs in `tests/e2e/`, phone viewport, `npm run test:e2e` starts or reuses the HTTPS dev server; global setup creates one confirmed `@e2e.invalid` user and signs in via the login form; global teardown deletes exactly that user id via `SUPABASE_SERVICE_ROLE_KEY`)
 - **Anthropic Claude** — all AI extraction: product photos, receipt OCR, flyer parsing, recipe extraction/matching, cook-chat, insights (`src/lib/api/claude-client.ts`, hand-rolled `fetch` client, no SDK)
 - **Google Gemini** — bounding-box detection only (`gemini-detect.ts`, `gemini-bbox.ts`); not used for text extraction
 - **Replicate / remove.bg** — background removal for product thumbnails
@@ -52,7 +52,7 @@ npm run set-store-layout-munich-richard-strauss         # Set aisle layout for M
 
 ### Data Flow
 
-The app is **offline-first**: the local IndexedDB (Dexie.js) cache is the primary data source. Supabase syncs in the background. There is **no dedicated sync module** — `src/lib/sync/` contains only a README; delta-sync logic lives in the individual services listed below. Users start anonymously; account creation is optional.
+The app is **offline-first**: the local IndexedDB (Dexie.js) cache is the primary data source. Supabase syncs in the background. There is **no dedicated sync module** — `src/lib/sync/` contains only a README; delta-sync logic lives in the individual services listed below. Access is **accounts-only**: visitors without a registered session are redirected to `/login`. Accounts are created by the administrator in the Supabase dashboard (no self-registration).
 
 ```
 Browser PWA
@@ -76,11 +76,11 @@ Backend
 
 **Photo Processing** (`/src/lib/api/photo-processing/`, `/src/lib/product-photo-studio/`) — Claude extracts product info from uploaded photos, receipts and flyer pages; Gemini only detects bounding boxes. Background removal via Replicate/remove.bg.
 
-**AI routes & cost guards** (`/src/lib/api/ai-guard.ts`, `ai-budget.ts`, `rate-limit.ts`) — All 9 routes that spend AI budget (`process-photo`, `process-flyer-page`, `process-receipt`, `assign-category`, `analyze-product-photos`, `insights/generate`, `recipe/extract`, `recipe/cook-chat`, `recipe/match-ingredients`) go through `requireAiUser()` + `enforceAiLimits()`: fail closed (503) in production without Upstash, per-user AND per-IP rate limits, and a global daily cap (`AI_GLOBAL_DAILY_CAP`, default 200). The global cap is consumed inside `callClaude()` and therefore **counts Claude calls only** — Gemini, Replicate and remove.bg calls are not metered. Because the app is anonymous-first, `requireAuth()` alone is never a spending guard.
+**AI routes & cost guards** (`/src/lib/api/ai-guard.ts`, `ai-budget.ts`, `rate-limit.ts`) — All 9 routes that spend AI budget (`process-photo`, `process-flyer-page`, `process-receipt`, `assign-category`, `analyze-product-photos`, `insights/generate`, `recipe/extract`, `recipe/cook-chat`, `recipe/match-ingredients`) go through `requireAiUser()` + `enforceAiLimits()`: fail closed (503) in production without Upstash, per-user AND per-IP rate limits, and a global daily cap (`AI_GLOBAL_DAILY_CAP`, default 200). The global cap is consumed inside `callClaude()` and therefore **counts Claude calls only** — Gemini, Replicate and remove.bg calls are not metered. `requireAuth()` rejects anonymous sessions; AI spend is further bounded by rate limits and the global cap.
 
 **Flyer import is admin-only** — PDF/flyer uploads (`process-photo` with `is_pdf`, `process-flyer-page`, `flyer-processing-status`) require the admin cookie (`requireAdminAuth` / `isAdminRequest`); `process-flyer-page` accepts uploader OR admin. `scripts/reprocess-all-flyers.mjs` logs in with `ADMIN_PASSWORD` or uses `ADMIN_SESSION_COOKIE`.
 
-**Auth** (`/src/lib/auth/`) — Anonymous-first flow. Users get a session immediately; email registration merges the anonymous account. Supabase RLS enforces per-user data isolation for user-owned tables; shared catalog tables (`products`, `competitor_products`, `product_photos`, …) are writable by every authenticated — i.e. every anonymous — session (see `specs/BACKLOG.md`).
+**Auth** (`/src/lib/auth/`) — Accounts-only. Middleware + client gate redirect unauthenticated users to `/login`. `requireAuth()` rejects `is_anonymous`. RLS adds a restrictive `deny_anonymous_users` policy. Supabase RLS enforces per-user data isolation for user-owned tables; shared catalog tables (`products`, `competitor_products`, `product_photos`, …) remain writable by every registered session (see `specs/BACKLOG.md` BL-77).
 
 **i18n** — Route-based via next-intl. Locale prefix in URL (`/de/`, `/en/`). Translations in `/src/messages/de.json` and `en.json`.
 

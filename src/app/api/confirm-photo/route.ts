@@ -4,7 +4,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { requireAuth, requireSupabaseAdmin } from "@/lib/api/guards";
+import { isAdminRequest, requireAuth, requireSupabaseAdmin } from "@/lib/api/guards";
 import { validateBody } from "@/lib/api/validate-request";
 import { confirmPhotoSchema } from "@/lib/api/schemas";
 import { generalRateLimit, checkRateLimit, getIdentifier } from "@/lib/api/rate-limit";
@@ -30,12 +30,16 @@ export async function POST(request: Request) {
   if (supabase instanceof NextResponse) return supabase;
 
   const now = new Date().toISOString();
+  const admin = isAdminRequest(request);
 
-  const { data: row, error: fetchErr } = await supabase
+  let fetchQuery = supabase
     .from("photo_uploads")
-    .select("upload_id, status, extracted_data, photo_url")
-    .eq("upload_id", upload_id)
-    .single();
+    .select("upload_id, status, extracted_data, photo_url, user_id")
+    .eq("upload_id", upload_id);
+  if (!admin) {
+    fetchQuery = fetchQuery.eq("user_id", auth.user.id);
+  }
+  const { data: row, error: fetchErr } = await fetchQuery.single();
 
   if (fetchErr || !row) {
     return NextResponse.json({ error: "Upload not found" }, { status: 404 });

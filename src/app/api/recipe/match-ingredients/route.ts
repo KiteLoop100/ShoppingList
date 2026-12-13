@@ -10,7 +10,7 @@ import {
   quantityNeeded,
 } from "@/lib/recipe/ingredient-matcher";
 import type { IngredientMatch, PantryCheckResult } from "@/lib/recipe/types";
-import { log } from "@/lib/utils/logger";
+import { serverError } from "@/lib/api/server-error";
 
 /** Claude match can exceed 60s (large catalog JSON + long model latency). */
 export const maxDuration = 300;
@@ -126,8 +126,6 @@ export async function POST(request: Request) {
   } catch (e) {
     const budget = aiBudgetErrorResponse(e);
     if (budget) return budget;
-    log.error("[recipe/match-ingredients]", e);
-    const message = e instanceof Error ? e.message : "Match failed";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return serverError("recipe/match-ingredients", e);
   }
 }

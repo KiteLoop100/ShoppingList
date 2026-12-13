@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireAuth, requireAdminAuth, requireSupabaseAdmin } from "@/lib/api/guards";
 import { validateBody } from "@/lib/api/validate-request";
 import { feedbackRateLimit, checkRateLimit, getIdentifier } from "@/lib/api/rate-limit";
-import { log } from "@/lib/utils/logger";
+import { serverError } from "@/lib/api/server-error";
 
 const feedbackSchema = z.object({
   feedback_type: z.enum(["product", "general", "post_shopping"]),
@@ -67,8 +67,7 @@ export async function POST(request: Request) {
     .single();
 
   if (error) {
-    log.error("[feedback] Insert failed:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return serverError("feedback", error);
   }
 
   return NextResponse.json({ ok: true, feedback_id: data.feedback_id });
@@ -102,7 +101,7 @@ export async function PATCH(request: NextRequest) {
     .eq("feedback_id", body.feedback_id);
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return serverError("feedback/PATCH", error);
   }
 
   return NextResponse.json({ ok: true });
@@ -143,7 +142,7 @@ export async function GET(request: NextRequest) {
   const { data, error, count } = await query;
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return serverError("feedback/GET", error);
   }
 
   return NextResponse.json({ feedback: data, total: count });

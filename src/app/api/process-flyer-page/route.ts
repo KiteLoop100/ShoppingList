@@ -28,6 +28,7 @@ import { fetchOpenFoodFacts } from "@/lib/products/open-food-facts";
 import { findExistingProduct } from "@/lib/products/find-existing";
 import { upsertProduct } from "@/lib/products/upsert-product";
 import { getDefaultDemandGroupCode, getAktionsartikelDemandGroupCode } from "@/lib/products/default-category";
+import { log } from "@/lib/utils/logger";
 
 /** One flyer page = one 16k-token Claude PDF call (timeout {@link FLYER_CLAUDE_TIMEOUT_MS}). */
 export const maxDuration = 300;
@@ -168,7 +169,8 @@ export async function POST(request: Request) {
     pdfBase64 = Buffer.from(buf).toString("base64");
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Failed to fetch page PDF";
-    return NextResponse.json({ error: msg }, { status: 502 });
+    log.error("[process-flyer-page] PDF fetch failed:", msg);
+    return NextResponse.json({ error: "Internal error" }, { status: 502 });
   }
 
   const [groups, subGroups] = await Promise.all([
@@ -209,6 +211,7 @@ export async function POST(request: Request) {
     const budget = aiBudgetErrorResponse(claudeResult.reason);
     if (budget) return budget;
     const msg = claudeResult.reason instanceof Error ? claudeResult.reason.message : "Claude failed";
+    log.error("[process-flyer-page] Claude failed:", msg);
     await supabase
       .from("photo_uploads")
       .update({
@@ -217,7 +220,7 @@ export async function POST(request: Request) {
         processed_at: now,
       })
       .eq("upload_id", upload_id);
-    return NextResponse.json({ error: msg }, { status: 502 });
+    return NextResponse.json({ error: "Internal error" }, { status: 502 });
   }
 
   const claudeJson = claudeResult.value;

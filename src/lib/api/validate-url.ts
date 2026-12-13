@@ -7,24 +7,39 @@ const BLOCKED_HOSTNAMES = new Set(["localhost", "127.0.0.1", "::1", "0.0.0.0"]);
 
 const BLOCKED_SUFFIXES = [".local", ".internal", ".localhost"];
 
+function isIpv6Literal(hostname: string): boolean {
+  return hostname.includes(":");
+}
+
 function isPrivateIp(hostname: string): boolean {
-  // IPv4 private / loopback / link-local ranges
+  // IPv4 private / loopback / link-local / CGNAT / benchmark ranges
   const ipv4 = hostname.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (ipv4) {
-    const [, a, b] = ipv4.map(Number);
-    if (a === 10) return true;                              // 10.0.0.0/8
-    if (a === 127) return true;                             // 127.0.0.0/8
-    if (a === 169 && b === 254) return true;                // 169.254.0.0/16 (link-local / cloud metadata)
-    if (a === 172 && b >= 16 && b <= 31) return true;      // 172.16.0.0/12
-    if (a === 192 && b === 168) return true;                // 192.168.0.0/16
-    if (a === 0) return true;                               // 0.0.0.0/8
+    const a = Number(ipv4[1]);
+    const b = Number(ipv4[2]);
+    if (a === 10) return true; // 10.0.0.0/8
+    if (a === 127) return true; // 127.0.0.0/8
+    if (a === 169 && b === 254) return true; // 169.254.0.0/16
+    if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
+    if (a === 192 && b === 168) return true; // 192.168.0.0/16
+    if (a === 0) return true; // 0.0.0.0/8
+    if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10
+    if (a === 198 && (b === 18 || b === 19)) return true; // 198.18.0.0/15
   }
 
-  // Simplified IPv6 loopback / link-local
   const lower = hostname.toLowerCase();
   if (lower === "::1") return true;
-  if (lower.startsWith("fe80:")) return true;              // IPv6 link-local
-  if (lower.startsWith("fc") || lower.startsWith("fd")) return true; // IPv6 ULA
+
+  // IPv4-mapped IPv6 (::ffff:127.0.0.1 or ::ffff:7f00:1)
+  const mapped = lower.match(/^::ffff:((?:\d{1,3}\.){3}\d{1,3})$/);
+  if (mapped) return isPrivateIp(mapped[1]);
+  if (lower.startsWith("::ffff:")) return true;
+
+  if (!isIpv6Literal(lower)) return false;
+
+  if (lower.startsWith("fe80:")) return true; // link-local
+  // ULA fc00::/7 — only on IPv6 literals so hostnames like fcbayern.de pass
+  if (lower.startsWith("fc") || lower.startsWith("fd")) return true;
 
   return false;
 }

@@ -16,7 +16,7 @@ import { analyzeRequestSchema } from "@/lib/product-photo-studio/types";
 import type { PhotoRole } from "@/lib/product-photo-studio/types";
 import { processProductPhotos } from "@/lib/product-photo-studio/pipeline";
 import { toPhotoCategory, selectThumbnailIndex } from "@/lib/product-photos/classify-photo-category";
-import { log } from "@/lib/utils/logger";
+import { serverError } from "@/lib/api/server-error";
 
 export const maxDuration = 120;
 
@@ -115,8 +115,6 @@ export async function POST(request: Request) {
   } catch (e) {
     const budget = aiBudgetErrorResponse(e);
     if (budget) return budget;
-    const msg = e instanceof Error ? e.message : "Analysis failed";
-    log.error("[analyze-product-photos] failed:", msg);
-    return NextResponse.json({ error: msg }, { status: 502 });
+    return serverError("analyze-product-photos", e, 502);
   }
 }

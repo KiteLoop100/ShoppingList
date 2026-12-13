@@ -1,10 +1,11 @@
 /**
  * PATCH: Update a flyer's country (and all its products' country).
  * Used when Claude could not determine the country from the flyer branding.
+ * Admin-only (flyer import is already admin-only).
  */
 
 import { NextResponse } from "next/server";
-import { requireAuth, requireSupabaseAdmin } from "@/lib/api/guards";
+import { isAdminRequest, requireAuth, requireSupabaseAdmin } from "@/lib/api/guards";
 import { validateBody } from "@/lib/api/validate-request";
 import { flyerCountrySchema } from "@/lib/api/schemas";
 import { generalRateLimit, checkRateLimit, getIdentifier } from "@/lib/api/rate-limit";
@@ -22,6 +23,10 @@ export async function PATCH(request: Request) {
   const auth = await requireAuth(request);
   if (auth instanceof NextResponse) return auth;
 
+  if (!isAdminRequest(request)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
   const supabase = requireSupabaseAdmin();
   if (supabase instanceof NextResponse) return supabase;
 
@@ -31,7 +36,8 @@ export async function PATCH(request: Request) {
     .eq("flyer_id", flyer_id);
 
   if (flyerErr) {
-    return NextResponse.json({ error: flyerErr.message }, { status: 500 });
+    log.error("[flyer-country] Flyer update failed:", flyerErr.message);
+    return NextResponse.json({ error: "Internal error" }, { status: 500 });
   }
 
   const { error: prodErr } = await supabase
